@@ -1,0 +1,60 @@
+
+name: Build AZE TR RUS IPTV
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Create combined playlist
+        run: |
+          python - <<'PY'
+          import urllib.request
+
+          countries = [
+              ("AZE", "az"),
+              ("TUR", "tr"),
+              ("RUS", "ru")
+          ]
+
+          output = ["#EXTM3U"]
+
+          for name, code in countries:
+              url = f"https://iptv-org.github.io/iptv/countries/{code}.m3u"
+              output.append(f"\n# {name}")
+
+              try:
+                  data = urllib.request.urlopen(url, timeout=60).read().decode("utf-8")
+                  for line in data.splitlines():
+                      line = line.strip()
+                      if line and line != "#EXTM3U":
+                          output.append(line)
+              except Exception as e:
+                  print(name, e)
+
+          with open("playlist.m3u", "w", encoding="utf-8") as f:
+              f.write("\n".join(output) + "\n")
+          PY
+
+      - name: Save playlist
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add playlist.m3u
+          git commit -m "Update IPTV playlist" || echo "No changes"
+          git push
